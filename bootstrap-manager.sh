@@ -18,7 +18,12 @@ CT_MEMORY="1024"           # En Mo
 CT_DISK="6"               # En Go
 SSH_PUB_KEY_PATH="/root/.ssh/id_ed25519.pub" # Clé publique à autoriser sur le manager
 ADMIN_USER="srvadmin"
+NODE_NAME="grosnas"
+TF_USER="terraform@pve"
+TF_ROLE="TerraformRole"
+TF_TOKEN_ID="terraformToken"
 # ==============================================================================
+: "${TF_PASSWORD:?Erreur : la variable TF_PASSWORD doit être définie avant de lancer le script.}"
 
 echo "1. Vérifications préalables de l'environnement..."
 
@@ -191,3 +196,49 @@ echo "==========================================================================
 echo "Terminé ! Le conteneur '$CT_HOSTNAME' (ID: $CT_ID) est prêt."
 echo "Connexion : ssh ${ADMIN_USER}@${CT_IP%/*}"
 echo "=============================================================================="
+
+
+
+
+
+# 1. Création du rôle TerraformRole avec tous les privilèges requis
+# Note : L'API Proxmox n'accepte pas les wildcards (VM.*), il faut lister les droits VM explicitement
+VM_PRIVS="VM.Allocate,VM.Audit,VM.Backup,VM.Clone,VM.Config.CDROM,VM.Config.Cloudinit,VM.Config.CPU,VM.Config.Disk,VM.Config.HWType,VM.Config.Memory,VM.Config.Network,VM.Config.Options,VM.Console,VM.Migrate,VM.Monitor,VM.PowerMgmt,VM.Snapshot,VM.Snapshot.Rollback"
+OTHER_PRIVS="Datastore.Allocate,Datastore.Audit,Datastore.AllocateSpace,Datastore.AllocateTemplate,Pool.Allocate,Pool.Audit,SDN.Use,Mapping.Use,Sys.Audit,Sys.Modify,Sys.Console"
+
+pveum role add "$TF_ROLE" -privs "${VM_PRIVS},${OTHER_PRIVS}"
+
+# 2. Création de l'utilisateur terraform@pve
+pveum user add "$TF_USER" --password "$TF_PASSWORD"
+
+# 3. Attribution du rôle sur "/" avec propagation activée (-propagate 1 par défaut)
+pveum aclmod / -user "$TF_USER" -role "$TF_ROLE" -propagate 1
+
+# 4. Création du Token API
+# Note : --privsep 0 permet au token d'hériter directement des droits de l'utilisateur (recommandé pour Terraform)
+echo "=== Génération du Token API (conservez précieusement la valeur 'value') ==="
+pveum user token add "$TF_USER" "$TF_TOKEN_ID" --privsep 0
+
+# Fonction utilitaire pour créer proprement un Resource Mapping PCI en récupérant les IDs système
+create_pci_mapping() {
+    local MAP_ID="$1"
+    local PCI_ADDR="$2"
+    
+    # Extraction automatique de vendor:device (ex: 8086:9bc5) et du groupe IOMMU
+    local VEN_DEV=$(lspci -n -s "$PCI_ADDR" | awk '{print $3}')
+    local IOMMU_GRP=$(basename "$(readlink -f /sys/bus/pci/devices/"$PCI_ADDR"/iommu_group)")
+
+    pvesh create /cluster/mapping/pci \
+        --id "$MAP_ID" \
+        --map "node=${NODE_NAME},path=${PCI_ADDR},id=${VEN_DEV},iommugroup=${IOMMU_GRP}"
+}
+
+# 5. Création des Resource Mappings PCI
+create_pci_mapping "intel-igpu" "0000:00:02.0"
+create_pci_mapping "SATA" "0000:00:17.0"
+
+# 6. Attribution des permissions sur les mappings pour l'utilisateur Terraform
+pveum aclmod /mapping/intel-igpu -user "$TF_USER" -role PVEPCIUser -propagate 1
+pveum aclmod /mapping/SATA -user "$TF_USER" -role PVEPCIUser -propagate 1
+
+echo "=== Configuration terminée avec succès ==="
