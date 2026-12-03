@@ -2,7 +2,7 @@
 
 Ce dépôt fournit `bootstrap-manager.sh`, un script Bash conçu pour créer automatiquement sur Proxmox VE un conteneur LXC Ubuntu destiné à servir de poste de gestion (Terraform, Ansible, Git, Python et outils associés).
 
-> Vérifiez et adaptez la section `CONFIGURATION À ADAPTER` avant exécution.
+> Vérifiez et adaptez la section `CONFIGURATION À ADAPTER` dans le script avant exécution si les valeurs par défaut ne conviennent pas à votre environnement.
 
 ## Fonctionnalités
 
@@ -47,27 +47,21 @@ Ce dépôt fournit `bootstrap-manager.sh`, un script Bash conçu pour créer aut
 - Le stockage configuré pour les templates `vztmpl` et les disques LXC.
 - Un accès réseau aux dépôts Ubuntu, Ansible, GitHub et HashiCorp.
 
-## Préparation
-
 Générez une clé Ed25519 si nécessaire :
 
 ```bash
 ssh-keygen -t ed25519 -f /root/.ssh/id_ed25519 -N ""
 ```
 
-Rendez le script exécutable :
-
-```bash
-chmod +x bootstrap-manager.sh
-```
-
 ## Utilisation
 
-Modifiez les variables situées en tête de `bootstrap-manager.sh`, puis lancez :
+Connectez-vous en `root` sur le nœud Proxmox VE et lancez la commande suivante pour télécharger puis exécuter le script :
 
 ```bash
-./bootstrap-manager.sh
+curl -fsSL https://raw.githubusercontent.com/Nefus63b/enem_proxmox_boostrap/main/bootstrap-manager.sh -o bootstrap-manager.sh && bash bootstrap-manager.sh
 ```
+
+La commande utilise l’URL du fichier brut `bootstrap-manager.sh` sur GitHub. Les valeurs par défaut sont utilisées ; si vous devez les adapter, téléchargez le script, modifiez sa configuration, puis exécutez-le.
 
 Le script met à jour les templates disponibles, télécharge le template Ubuntu configuré si nécessaire, crée le conteneur, installe les outils et demande ensuite le mot de passe de l’utilisateur administrateur.
 
@@ -102,7 +96,7 @@ ssh srvadmin@192.168.1.4
 - La clé privée de l’administrateur est copiée dans le conteneur.
 - L’empreinte du nœud Proxmox est ajoutée à `known_hosts`.
 
-Utilisez une clé privée protégée et limitez les règles `NOPASSWD` selon les besoins de votre environnement.
+Utilisez une clé privée protégée et limitez les règles `NOPASSWD` selon les besoins de votre environnement. Comme pour tout script téléchargé et exécuté, vérifiez son contenu et sa provenance avant de le lancer.
 
 ## Dépannage
 
