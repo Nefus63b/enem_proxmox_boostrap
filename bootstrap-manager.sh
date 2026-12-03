@@ -192,6 +192,11 @@ pct exec "$CT_ID" -- bash -s "$ADMIN_USER" << 'EOF'
 
     ssh -o StrictHostKeyChecking=accept-new -T git@github.com
     git clone git@github.com:Nefus63b/gros_nas_iac.git
+    terraform -chdir=~/gros_nas_iac/terraform/envs/prd init
+    terraform -chdir=~/gros_nas_iac/terraform/envs/dev init
+    gpg --quick-generate-key "terraform-grosnas" default default never
+    pass init terraform_key
+    echo "$TF_PASSWORD" > ~/.vaultpass
 EOF
 
 # 7.5 Définir le mot de passe pour srvadmin
