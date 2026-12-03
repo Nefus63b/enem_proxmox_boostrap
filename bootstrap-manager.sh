@@ -189,19 +189,13 @@ pct exec "$CT_ID" -- bash -s "$ADMIN_USER" << 'EOF'
     chmod 700 "/home/${ADMIN_USER}/.ssh"
     chmod 600 "/home/${ADMIN_USER}/.ssh/id_ed25519" "/home/${ADMIN_USER}/.ssh/authorized_keys" "/home/${ADMIN_USER}/.ssh/known_hosts"
     chmod 644 "/home/${ADMIN_USER}/.ssh/id_ed25519.pub"
+
+    ssh -o StrictHostKeyChecking=accept-new -T git@github.com
+    git clone git@github.com:Nefus63b/gros_nas_iac.git
 EOF
 
-# 7.5 Définir le mot de passe en interactif
-echo "Veuillez définir le mot de passe pour '${ADMIN_USER}' :"
-pct exec "$CT_ID" -- passwd "$ADMIN_USER"
-
-echo "=============================================================================="
-echo "Terminé ! Le conteneur '$CT_HOSTNAME' (ID: $CT_ID) est prêt."
-echo "Connexion : ssh ${ADMIN_USER}@${CT_IP%/*}"
-echo "=============================================================================="
-
-
-
+# 7.5 Définir le mot de passe pour srvadmin
+echo "${ADMIN_USER}:${TF_PASSWORD}" | pct exec "$CT_ID" -- chpasswd
 
 
 # 1. Création du rôle TerraformRole avec tous les privilèges requis
@@ -245,3 +239,9 @@ pveum aclmod /mapping/intel-igpu -user "$TF_USER" -role PVEPCIUser -propagate 1
 pveum aclmod /mapping/SATA -user "$TF_USER" -role PVEPCIUser -propagate 1
 
 echo "=== Configuration terminée avec succès ==="
+
+
+echo "=============================================================================="
+echo "Terminé ! Le conteneur '$CT_HOSTNAME' (ID: $CT_ID) est prêt."
+echo "Connexion : ssh ${ADMIN_USER}@${CT_IP%/*}"
+echo "=============================================================================="
