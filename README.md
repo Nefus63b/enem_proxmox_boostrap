@@ -76,7 +76,7 @@ Si l’ID configuré appartient déjà à un conteneur LXC, le script demande co
 Avec la configuration par défaut, connectez-vous avec :
 
 ```bash
-ssh srvadmin@192.168.1.9
+ssh srvadmin@192.168.1.4
 ```
 
 ## Outils installés
