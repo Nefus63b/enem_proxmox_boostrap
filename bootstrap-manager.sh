@@ -136,6 +136,9 @@ pct exec "$CT_ID" -- bash -s << 'EOF'
 
     ansible-galaxy collection install ansible.posix --upgrade
 
+    git config --global user.email "enem@enem.com"
+    git config --global user.name "Enem63"
+
     echo "=============================================================================="
     echo "Git:       $(git --version 2>/dev/null || echo 'non installé')"
     echo "Terraform: $(terraform --version 2>/dev/null | head -n1 || echo 'non installé')"
