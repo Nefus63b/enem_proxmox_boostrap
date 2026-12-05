@@ -225,7 +225,7 @@ pct exec "$CT_ID" -- bash -s "$ADMIN_USER" "$TF_PASSWORD" << 'EOF'
 
         # Test critique SSH GitHub : code 1 = authentifié avec succès, autre code = erreur fatale
         set +e
-        ssh -o StrictHostKeyChecking=accept-new -T git@github.com
+        ssh -n -o StrictHostKeyChecking=accept-new -T git@github.com
         SSH_EXIT=$?
         set -e
         if [ $SSH_EXIT -ne 1 ]; then
