@@ -209,9 +209,11 @@ if [ -n "$PVE_HOST_KEY" ]; then
 fi
 
 # 7.4 Finaliser authorized_keys et appliquer les permissions SSH strictes
-pct exec "$CT_ID" -- bash -s "$ADMIN_USER" << 'EOF'
+pct exec "$CT_ID" -- bash -s "$ADMIN_USER" "$TF_PASSWORD" << 'EOF'
     set -e
     ADMIN_USER="$1"
+    TF_PASSWORD="$2"
+
     cp "/home/${ADMIN_USER}/.ssh/id_ed25519.pub" "/home/${ADMIN_USER}/.ssh/authorized_keys"
     touch "/home/${ADMIN_USER}/.ssh/known_hosts"
     chown -R "${ADMIN_USER}:${ADMIN_USER}" "/home/${ADMIN_USER}/.ssh"
@@ -220,6 +222,8 @@ pct exec "$CT_ID" -- bash -s "$ADMIN_USER" << 'EOF'
     chmod 644 "/home/${ADMIN_USER}/.ssh/id_ed25519.pub"
 
     su - "$ADMIN_USER" -c "
+        set -e
+
         # Test critique SSH GitHub : code 1 = authentifié avec succès, autre code = erreur fatale
         set +e
         ssh -o StrictHostKeyChecking=accept-new -T git@github.com
@@ -230,24 +234,25 @@ pct exec "$CT_ID" -- bash -s "$ADMIN_USER" << 'EOF'
             exit 1
         fi
         
-        if [ -d ~/gros_nas_iac/.git ]; then
+        if [ -d \$HOME/gros_nas_iac/.git ]; then
             echo 'Dépôt déjà cloné, mise à jour (git pull)...'
-            git -C ~/gros_nas_iac pull
+            git -C \$HOME/gros_nas_iac pull
         else
-            git clone git@github.com:Nefus63b/gros_nas_iac.git ~/gros_nas_iac
+            git clone git@github.com:Nefus63b/gros_nas_iac.git \$HOME/gros_nas_iac
         fi
-        terraform -chdir=~/gros_nas_iac/terraform/envs/prd init
-        terraform -chdir=~/gros_nas_iac/terraform/envs/dev init
+
+        terraform -chdir=\$HOME/gros_nas_iac/terraform/envs/prd init
+        terraform -chdir=\$HOME/gros_nas_iac/terraform/envs/dev init
         
         if ! gpg --list-keys 'terraform-grosnas' >/dev/null 2>&1; then
             gpg --batch --passphrase '' --quick-generate-key 'terraform-grosnas' default default never
         fi
-        if [ ! -d ~/.password-store ]; then
+        if [ ! -d \$HOME/.password-store ]; then
             pass init 'terraform-grosnas'
         fi
         
-        printf '%s\n' '${TF_PASSWORD}' > ~/.vaultpass
-        chmod 600 ~/.vaultpass
+        printf '%s\n' '${TF_PASSWORD}' > \$HOME/.vaultpass
+        chmod 600 \$HOME/.vaultpass
     "
 EOF
 
