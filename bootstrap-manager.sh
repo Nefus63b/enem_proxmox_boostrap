@@ -127,15 +127,13 @@ echo "3. Démarrage du conteneur..."
 if [ "$(pct status "$CT_ID")" != "status: running" ]; then
     echo "Démarrage du conteneur ${CT_ID}..."
     pct start "$CT_ID"
+    echo "Attente de l'initialisation réseau du conteneur..."
+    sleep 5
 else
     echo "Le conteneur ${CT_ID} est déjà démarré."
 fi
 
-
-echo "4. Attente de l'initialisation réseau du conteneur..."
-sleep 5
-
-echo "6. Installation des outils dans le conteneur..."
+echo "4. Installation des outils dans le conteneur..."
 pct exec "$CT_ID" -- bash -s << 'EOF'
     set -e
     export DEBIAN_FRONTEND=noninteractive
@@ -257,7 +255,7 @@ pct exec "$CT_ID" -- bash -s "$ADMIN_USER" "$TF_PASSWORD" << 'EOF'
 EOSU
 EOF
 
-
+echo "6. Creation du token/user terraform ainsi que des rôles..."
 # 1. Création du rôle TerraformRole avec tous les privilèges requis
 # Note : L'API Proxmox n'accepte pas les wildcards (VM.*), il faut lister les droits VM explicitement
 VM_PRIVS="VM.Allocate,VM.Audit,VM.Backup,VM.Clone,VM.Config.CDROM,VM.Config.Cloudinit,VM.Config.CPU,VM.Config.Disk,VM.Config.HWType,VM.Config.Memory,VM.Config.Network,VM.Config.Options,VM.Console,VM.GuestAgent.Audit,VM.GuestAgent.Unrestricted,VM.Migrate,VM.PowerMgmt,VM.Snapshot,VM.Snapshot.Rollback"
@@ -282,6 +280,7 @@ fi
 
 
 # 3. Attribution du rôle sur "/" avec propagation activée (-propagate 1 par défaut)
+echo "Ajout du rôle terraform sur le user terraform..."
 pveum aclmod / -user "$TF_USER" -role "$TF_ROLE" -propagate 1
 
 # 4. Création du Token API
@@ -314,6 +313,7 @@ create_pci_mapping() {
 }
 
 # 5. Création des Resource Mappings PCI
+echo "Création des mappings pour le gpu et le sata..."
 create_pci_mapping "intel-igpu" "0000:00:02.0"
 create_pci_mapping "SATA" "0000:00:17.0"
 
