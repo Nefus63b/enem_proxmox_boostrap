@@ -5,7 +5,7 @@ set -euo pipefail
 # CONFIGURATION À ADAPTER
 # ==============================================================================
 UBUNTU_VERSION="26.04"     # Version Ubuntu LTS souhaitée (ex: 24.04, 26.04, 28.04)
-CT_ID="110"
+CT_ID="${CT_ID:-110}"
 CT_HOSTNAME="manager"
 CT_IP="192.168.1.4/24"
 CT_GW="192.168.1.1"
