@@ -221,9 +221,9 @@ pct exec "$CT_ID" -- bash -s "$ADMIN_USER" "$TF_PASSWORD" << 'EOF'
     chmod 600 "/home/${ADMIN_USER}/.ssh/id_ed25519" "/home/${ADMIN_USER}/.ssh/authorized_keys" "/home/${ADMIN_USER}/.ssh/known_hosts"
     chmod 644 "/home/${ADMIN_USER}/.ssh/id_ed25519.pub"
 
-    export TF_PASSWORD
-    su -p - "$ADMIN_USER" << 'EOSU'
+    sudo -u "$ADMIN_USER" -H bash -s "$TF_PASSWORD" << 'EOSU'
         set -e
+        TF_PASSWORD="$1"
 
         # Test critique SSH GitHub : code 1 = authentifié avec succès, autre code = erreur fatale
         set +e
