@@ -7,7 +7,6 @@ set -euo pipefail
 UBUNTU_VERSION="26.04"     # Version Ubuntu LTS souhaitée (ex: 24.04, 26.04, 28.04)
 CT_ID="${CT_ID:-110}"
 CT_HOSTNAME="manager"
-CT_IP="192.168.1.4/24"
 CT_GW="192.168.1.1"
 CT_DNS="192.168.1.1"
 CT_BRIDGE="vmbr0"
@@ -24,6 +23,11 @@ TF_ROLE="TerraformRole"
 TF_TOKEN_ID="terraformToken"
 # ==============================================================================
 : "${TF_PASSWORD:?Erreur : la variable TF_PASSWORD doit être définie avant de lancer le script.}"
+if [ "$CT_ID" = "104" ]; then
+    CT_IP="${CT_IP:-192.168.1.4/24}"
+else
+    CT_IP="${CT_IP:-192.168.1.24/24}"
+fi
 
 echo "1. Vérifications préalables de l'environnement..."
 
