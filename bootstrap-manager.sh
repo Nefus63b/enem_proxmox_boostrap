@@ -83,23 +83,23 @@ if pct status "$CT_ID" >/dev/null 2>&1; then
     esac
 fi
 
-echo "2. Recherche et téléchargement du dernier template officiel Ubuntu ${UBUNTU_VERSION}..."
-pveam update
-TEMPLATE_NAME=$(pveam available --section system | awk -v ver="ubuntu-${UBUNTU_VERSION}-standard" 'index($2, ver) == 1 {print $2}' | tail -n 1)
-
-if [ -z "$TEMPLATE_NAME" ]; then
-    echo "Erreur : Impossible de trouver le template Ubuntu 26.04 dans pveam."
-    exit 1
-fi
-
-if [ ! -f "/var/lib/vz/template/cache/$TEMPLATE_NAME" ]; then
-    pveam download "$TEMPLATE_STORAGE" "$TEMPLATE_NAME"
-else
-    echo "Template $TEMPLATE_NAME déjà présent en local."
-fi
-
-echo "3. Création du conteneur LXC"
+echo "2. Création du conteneur LXC"
 if [ "$CREATE_CT" = true ]; then
+    echo "Recherche et téléchargement du dernier template officiel Ubuntu ${UBUNTU_VERSION}..."
+    pveam update
+    TEMPLATE_NAME=$(pveam available --section system | awk -v ver="ubuntu-${UBUNTU_VERSION}-standard" 'index($2, ver) == 1 {print $2}' | tail -n 1)
+    
+    if [ -z "$TEMPLATE_NAME" ]; then
+        echo "Erreur : Impossible de trouver le template Ubuntu 26.04 dans pveam."
+        exit 1
+    fi
+    
+    if [ ! -f "/var/lib/vz/template/cache/$TEMPLATE_NAME" ]; then
+        pveam download "$TEMPLATE_STORAGE" "$TEMPLATE_NAME"
+    else
+        echo "Template $TEMPLATE_NAME déjà présent en local."
+    fi
+    
     echo "Création du conteneur ${CT_ID}..."
     pct create "$CT_ID" "${TEMPLATE_STORAGE}:vztmpl/${TEMPLATE_NAME}" \
         --hostname "$CT_HOSTNAME" \
@@ -115,15 +115,15 @@ if [ "$CREATE_CT" = true ]; then
         --features nesting=1 \
         --onboot 1 \
         --tags "mgmt"
+
+    echo "Suppression de l'image temporaire du template pour libérer de l'espace disque..."
+    if [ -f "/var/lib/vz/template/cache/$TEMPLATE_NAME" ]; then
+        rm -f "/var/lib/vz/template/cache/$TEMPLATE_NAME"
+        echo "Template $TEMPLATE_NAME supprimé du cache local."
+    fi
 fi
 
-echo "3.5 Suppression de l'image temporaire du template pour libérer de l'espace disque..."
-if [ -f "/var/lib/vz/template/cache/$TEMPLATE_NAME" ]; then
-    rm -f "/var/lib/vz/template/cache/$TEMPLATE_NAME"
-    echo "Template $TEMPLATE_NAME supprimé du cache local."
-fi
-
-echo "4. Démarrage du conteneur..."
+echo "3. Démarrage du conteneur..."
 if [ "$(pct status "$CT_ID")" != "status: running" ]; then
     echo "Démarrage du conteneur ${CT_ID}..."
     pct start "$CT_ID"
@@ -132,7 +132,7 @@ else
 fi
 
 
-echo "5. Attente de l'initialisation réseau du conteneur..."
+echo "4. Attente de l'initialisation réseau du conteneur..."
 sleep 5
 
 echo "6. Installation des outils dans le conteneur..."
@@ -171,7 +171,7 @@ pct exec "$CT_ID" -- bash -s << 'EOF'
     echo "=============================================================================="
 EOF
 
-echo "7. Création de l'utilisateur '${ADMIN_USER}' et configuration des clés SSH..."
+echo "5. Création de l'utilisateur '${ADMIN_USER}' et configuration des clés SSH..."
 
 # 7.1 Autoriser proprement la clé publique sur Proxmox (avec saut de ligne garanti)
 mkdir -p /root/.ssh && chmod 700 /root/.ssh
