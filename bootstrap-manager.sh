@@ -87,21 +87,26 @@ else
     echo "Template $TEMPLATE_NAME déjà présent en local."
 fi
 
-echo "3. Création du conteneur LXC $CT_ID ($CT_HOSTNAME)..."
-pct create "$CT_ID" "${TEMPLATE_STORAGE}:vztmpl/${TEMPLATE_NAME}" \
-    --hostname "$CT_HOSTNAME" \
-    --cores "$CT_CORES" \
-    --memory "$CT_MEMORY" \
-    --swap 512 \
-    --storage "$CT_STORAGE" \
-    --rootfs "${CT_STORAGE}:${CT_DISK}" \
-    --net0 "name=eth0,bridge=${CT_BRIDGE},ip=${CT_IP},gw=${CT_GW}" \
-    --nameserver "$CT_DNS" \
-    --ssh-public-keys "$SSH_PUB_KEY_PATH" \
-    --unprivileged 1 \
-    --features nesting=1 \
-    --onboot 1 \
-    --tags "mgmt"
+echo "3. Création du conteneur LXC"
+if pct status "$CT_ID" >/dev/null 2>&1; then
+    echo "Le conteneur ${CT_ID} existe déjà, création ignorée."
+else
+    echo "Création du conteneur $CT_ID ($CT_HOSTNAME)..."
+    pct create "$CT_ID" "${TEMPLATE_STORAGE}:vztmpl/${TEMPLATE_NAME}" \
+        --hostname "$CT_HOSTNAME" \
+        --cores "$CT_CORES" \
+        --memory "$CT_MEMORY" \
+        --swap 512 \
+        --storage "$CT_STORAGE" \
+        --rootfs "${CT_STORAGE}:${CT_DISK}" \
+        --net0 "name=eth0,bridge=${CT_BRIDGE},ip=${CT_IP},gw=${CT_GW}" \
+        --nameserver "$CT_DNS" \
+        --ssh-public-keys "$SSH_PUB_KEY_PATH" \
+        --unprivileged 1 \
+        --features nesting=1 \
+        --onboot 1 \
+        --tags "mgmt"
+fi
 
 echo "3.5 Suppression de l'image temporaire du template pour libérer de l'espace disque..."
 if [ -f "/var/lib/vz/template/cache/$TEMPLATE_NAME" ]; then
@@ -110,7 +115,13 @@ if [ -f "/var/lib/vz/template/cache/$TEMPLATE_NAME" ]; then
 fi
 
 echo "4. Démarrage du conteneur..."
-pct start "$CT_ID"
+if [ "$(pct status "$CT_ID")" != "status: running" ]; then
+    echo "Démarrage du conteneur ${CT_ID}..."
+    pct start "$CT_ID"
+else
+    echo "Le conteneur ${CT_ID} est déjà démarré."
+fi
+
 
 echo "5. Attente de l'initialisation réseau du conteneur..."
 sleep 5
@@ -172,46 +183,86 @@ EOF
 # 7.3 Pousser les clés SSH et pré-remplir le known_hosts avec l'empreinte exacte de ce nœud Proxmox
 PRIV_KEY_PATH="${SSH_PUB_KEY_PATH%.pub}"
 PVE_IP=$(hostname -I | awk '{print $1}')
-TMP_KNOWN_HOSTS=$(mktemp)
-ssh-keyscan -H "$PVE_IP" > "$TMP_KNOWN_HOSTS" 2>/dev/null
 
 pct push "$CT_ID" "$PRIV_KEY_PATH" "/home/${ADMIN_USER}/.ssh/id_ed25519"
 pct push "$CT_ID" "$SSH_PUB_KEY_PATH" "/home/${ADMIN_USER}/.ssh/id_ed25519.pub"
-pct push "$CT_ID" "$TMP_KNOWN_HOSTS" "/home/${ADMIN_USER}/.ssh/known_hosts"
-rm -f "$TMP_KNOWN_HOSTS"
+
+PVE_HOST_KEY=$(ssh-keyscan -t ed25519 "$PVE_IP" 2>/dev/null)
+if [ -n "$PVE_HOST_KEY" ]; then
+    pct exec "$CT_ID" -- bash -c "
+        touch '/home/${ADMIN_USER}/.ssh/known_hosts'
+        grep -Fqx '$PVE_HOST_KEY' '/home/${ADMIN_USER}/.ssh/known_hosts' || echo '$PVE_HOST_KEY' >> '/home/${ADMIN_USER}/.ssh/known_hosts'
+    "
+fi
 
 # 7.4 Finaliser authorized_keys et appliquer les permissions SSH strictes
 pct exec "$CT_ID" -- bash -s "$ADMIN_USER" << 'EOF'
     set -e
     ADMIN_USER="$1"
     cp "/home/${ADMIN_USER}/.ssh/id_ed25519.pub" "/home/${ADMIN_USER}/.ssh/authorized_keys"
+    touch "/home/${ADMIN_USER}/.ssh/known_hosts"
     chown -R "${ADMIN_USER}:${ADMIN_USER}" "/home/${ADMIN_USER}/.ssh"
     chmod 700 "/home/${ADMIN_USER}/.ssh"
     chmod 600 "/home/${ADMIN_USER}/.ssh/id_ed25519" "/home/${ADMIN_USER}/.ssh/authorized_keys" "/home/${ADMIN_USER}/.ssh/known_hosts"
     chmod 644 "/home/${ADMIN_USER}/.ssh/id_ed25519.pub"
 
-    ssh -o StrictHostKeyChecking=accept-new -T git@github.com
-    git clone git@github.com:Nefus63b/gros_nas_iac.git
-    terraform -chdir=~/gros_nas_iac/terraform/envs/prd init
-    terraform -chdir=~/gros_nas_iac/terraform/envs/dev init
-    gpg --quick-generate-key "terraform-grosnas" default default never
-    pass init terraform_key
-    echo "$TF_PASSWORD" > ~/.vaultpass
+    su - "$ADMIN_USER" -c "
+        # Test critique SSH GitHub : code 1 = authentifié avec succès, autre code = erreur fatale
+        set +e
+        ssh -o StrictHostKeyChecking=accept-new -T git@github.com
+        SSH_EXIT=\$?
+        set -e
+        if [ \$SSH_EXIT -ne 1 ]; then
+            echo 'ERREUR CRITIQUE : Échec de la connexion SSH à GitHub (code \$SSH_EXIT).' >&2
+            exit 1
+        fi
+        
+        if [ -d ~/gros_nas_iac/.git ]; then
+            echo 'Dépôt déjà cloné, mise à jour (git pull)...'
+            git -C ~/gros_nas_iac pull
+        else
+            git clone git@github.com:Nefus63b/gros_nas_iac.git ~/gros_nas_iac
+        fi
+        terraform -chdir=~/gros_nas_iac/terraform/envs/prd init
+        terraform -chdir=~/gros_nas_iac/terraform/envs/dev init
+        
+        if ! gpg --list-keys 'terraform-grosnas' >/dev/null 2>&1; then
+            gpg --batch --passphrase '' --quick-generate-key 'terraform-grosnas' default default never
+        fi
+        if [ ! -d ~/.password-store ]; then
+            pass init 'terraform-grosnas'
+        fi
+        
+        printf '%s\n' '${TF_PASSWORD}' > ~/.vaultpass
+        chmod 600 ~/.vaultpass
+    "
 EOF
 
 # 7.5 Définir le mot de passe pour srvadmin
 echo "${ADMIN_USER}:${TF_PASSWORD}" | pct exec "$CT_ID" -- chpasswd
-
 
 # 1. Création du rôle TerraformRole avec tous les privilèges requis
 # Note : L'API Proxmox n'accepte pas les wildcards (VM.*), il faut lister les droits VM explicitement
 VM_PRIVS="VM.Allocate,VM.Audit,VM.Backup,VM.Clone,VM.Config.CDROM,VM.Config.Cloudinit,VM.Config.CPU,VM.Config.Disk,VM.Config.HWType,VM.Config.Memory,VM.Config.Network,VM.Config.Options,VM.Console,VM.Migrate,VM.Monitor,VM.PowerMgmt,VM.Snapshot,VM.Snapshot.Rollback"
 OTHER_PRIVS="Datastore.Allocate,Datastore.Audit,Datastore.AllocateSpace,Datastore.AllocateTemplate,Pool.Allocate,Pool.Audit,SDN.Use,Mapping.Use,Sys.Audit,Sys.Modify,Sys.Console"
 
-pveum role add "$TF_ROLE" -privs "${VM_PRIVS},${OTHER_PRIVS}"
+if pveum role list | grep -qw "$TF_ROLE"; then
+    echo "Le rôle '${TF_ROLE}' existe déjà, mise à jour des privilèges..."
+    pveum role modify "$TF_ROLE" -privs "${VM_PRIVS},${OTHER_PRIVS}"
+else
+    echo "Création du rôle '${TF_ROLE}'..."
+    pveum role add "$TF_ROLE" -privs "${VM_PRIVS},${OTHER_PRIVS}"
+fi
 
 # 2. Création de l'utilisateur terraform@pve
-pveum user add "$TF_USER" --password "$TF_PASSWORD"
+if pveum user list | grep -qw "$TF_USER"; then
+    echo "L'utilisateur '${TF_USER}' existe déjà, mise à jour du mot de passe..."
+    pveum passwd "$TF_USER" --password "$TF_PASSWORD"
+else
+    echo "Création de l'utilisateur '${TF_USER}'..."
+    pveum user add "$TF_USER" --password "$TF_PASSWORD"
+fi
+
 
 # 3. Attribution du rôle sur "/" avec propagation activée (-propagate 1 par défaut)
 pveum aclmod / -user "$TF_USER" -role "$TF_ROLE" -propagate 1
@@ -219,14 +270,24 @@ pveum aclmod / -user "$TF_USER" -role "$TF_ROLE" -propagate 1
 # 4. Création du Token API
 # Note : --privsep 0 permet au token d'hériter directement des droits de l'utilisateur (recommandé pour Terraform)
 echo "=== Génération du Token API (conservez précieusement la valeur 'value') ==="
-pveum user token add "$TF_USER" "$TF_TOKEN_ID" --privsep 0
+if pveum user token list "$TF_USER" 2>/dev/null | grep -qw "$TF_TOKEN_ID"; then
+    echo "Le token '${TF_TOKEN_ID}' existe déjà pour ${TF_USER}, ignoré."
+else
+    pveum user token add "$TF_USER" "$TF_TOKEN_ID" --privsep 0
+fi
 
 # Fonction utilitaire pour créer proprement un Resource Mapping PCI en récupérant les IDs système
 create_pci_mapping() {
     local MAP_ID="$1"
     local PCI_ADDR="$2"
     
-    # Extraction automatique de vendor:device (ex: 8086:9bc5) et du groupe IOMMU
+    # Vérifie si le mapping existe déjà dans Proxmox
+    if pvesh get "/cluster/mapping/pci/${MAP_ID}" >/dev/null 2>&1; then
+        echo "Le mapping PCI '${MAP_ID}' existe déjà, ignoré."
+        return 0
+    fi
+
+    # Extraction automatique de vendor:device et du groupe IOMMU
     local VEN_DEV=$(lspci -n -s "$PCI_ADDR" | awk '{print $3}')
     local IOMMU_GRP=$(basename "$(readlink -f /sys/bus/pci/devices/"$PCI_ADDR"/iommu_group)")
 
@@ -244,7 +305,6 @@ pveum aclmod /mapping/intel-igpu -user "$TF_USER" -role PVEPCIUser -propagate 1
 pveum aclmod /mapping/SATA -user "$TF_USER" -role PVEPCIUser -propagate 1
 
 echo "=== Configuration terminée avec succès ==="
-
 
 echo "=============================================================================="
 echo "Terminé ! Le conteneur '$CT_HOSTNAME' (ID: $CT_ID) est prêt."
