@@ -191,6 +191,7 @@ pct exec "$CT_ID" -- bash -s "$ADMIN_USER" << 'EOF'
     chmod 0440 "/etc/sudoers.d/${ADMIN_USER}"
     mkdir -p "/home/${ADMIN_USER}/.ssh"
 EOF
+echo "${ADMIN_USER}:${TF_PASSWORD}" | pct exec "$CT_ID" -- chpasswd
 
 # 7.3 Pousser les clés SSH et pré-remplir le known_hosts avec l'empreinte exacte de ce nœud Proxmox
 PRIV_KEY_PATH="${SSH_PUB_KEY_PATH%.pub}"
@@ -249,9 +250,6 @@ pct exec "$CT_ID" -- bash -s "$ADMIN_USER" << 'EOF'
         chmod 600 ~/.vaultpass
     "
 EOF
-
-# 7.5 Définir le mot de passe pour srvadmin
-echo "${ADMIN_USER}:${TF_PASSWORD}" | pct exec "$CT_ID" -- chpasswd
 
 # 1. Création du rôle TerraformRole avec tous les privilèges requis
 # Note : L'API Proxmox n'accepte pas les wildcards (VM.*), il faut lister les droits VM explicitement
