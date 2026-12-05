@@ -55,15 +55,22 @@ if qm status "$CT_ID" >/dev/null 2>&1; then
 fi
 
 # 1.5 Vérification si le conteneur LXC existe déjà
+CREATE_CT=true
+
 if pct status "$CT_ID" >/dev/null 2>&1; then
     echo "Attention : Le conteneur LXC $CT_ID existe déjà."
-    read -r -p "Voulez-vous le supprimer et le recréer ? [y/N] : " RESPONSE
+    read -r -p "Que voulez-vous faire ? [E]craser / [U]pdate / [A]nnuler (défaut: A) : " RESPONSE
     case "$RESPONSE" in
-        [yY]|[yY][eE][sS]|[oO]|[oO][uU][iI])
+        [eE]|[eE][cC][rR][aA][sS][eE][rR])
             echo "Arrêt et suppression du conteneur $CT_ID en cours..."
             pct stop "$CT_ID" 2>/dev/null || true
             pct destroy "$CT_ID" --purge
             echo "Conteneur $CT_ID supprimé."
+            CREATE_CT=true
+            ;;
+        [uU]|[uU][pP][dD][aA][tT][eE])
+            echo "Mise à jour de l'existant sélectionnée : conservation du conteneur $CT_ID."
+            CREATE_CT=false
             ;;
         *)
             echo "Opération annulée. Aucune modification effectuée."
@@ -88,10 +95,8 @@ else
 fi
 
 echo "3. Création du conteneur LXC"
-if pct status "$CT_ID" >/dev/null 2>&1; then
-    echo "Le conteneur ${CT_ID} existe déjà, création ignorée."
-else
-    echo "Création du conteneur $CT_ID ($CT_HOSTNAME)..."
+if [ "$CREATE_CT" = true ]; then
+    echo "Création du conteneur ${CT_ID}..."
     pct create "$CT_ID" "${TEMPLATE_STORAGE}:vztmpl/${TEMPLATE_NAME}" \
         --hostname "$CT_HOSTNAME" \
         --cores "$CT_CORES" \
@@ -139,7 +144,10 @@ pct exec "$CT_ID" -- bash -s << 'EOF'
     update-locale LANG=fr_FR.UTF-8
     update-ca-certificates
 
-    wget -O- https://apt.releases.hashicorp.com/gpg | gpg --dearmor --yes -o /usr/share/keyrings/hashicorp-archive-keyring.gpg
+    wget --tries=5 --waitretry=2 -qO /tmp/hashicorp.gpg https://apt.releases.hashicorp.com/gpg
+    gpg --dearmor --yes -o /usr/share/keyrings/hashicorp-archive-keyring.gpg /tmp/hashicorp.gpg
+    rm -f /tmp/hashicorp.gpg
+
     echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/hashicorp-archive-keyring.gpg] https://apt.releases.hashicorp.com $(grep -oP '(?<=UBUNTU_CODENAME=).*' /etc/os-release || lsb_release -cs) main" > /etc/apt/sources.list.d/hashicorp.list
 
     apt-get update
