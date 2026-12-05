@@ -221,40 +221,42 @@ pct exec "$CT_ID" -- bash -s "$ADMIN_USER" "$TF_PASSWORD" << 'EOF'
     chmod 600 "/home/${ADMIN_USER}/.ssh/id_ed25519" "/home/${ADMIN_USER}/.ssh/authorized_keys" "/home/${ADMIN_USER}/.ssh/known_hosts"
     chmod 644 "/home/${ADMIN_USER}/.ssh/id_ed25519.pub"
 
-    su - "$ADMIN_USER" -c "
+    su - "$ADMIN_USER" -- "$TF_PASSWORD" << 'EOSU'
         set -e
+        TF_PASSWORD="$1"
 
         # Test critique SSH GitHub : code 1 = authentifié avec succès, autre code = erreur fatale
         set +e
         ssh -o StrictHostKeyChecking=accept-new -T git@github.com
-        SSH_EXIT=\$?
+        SSH_EXIT=$?
         set -e
-        if [ \$SSH_EXIT -ne 1 ]; then
-            echo 'ERREUR CRITIQUE : Échec de la connexion SSH à GitHub (code \$SSH_EXIT).' >&2
+        if [ $SSH_EXIT -ne 1 ]; then
+            echo "ERREUR CRITIQUE : Échec de la connexion SSH à GitHub (code $SSH_EXIT)." >&2
             exit 1
         fi
         
-        if [ -d \$HOME/gros_nas_iac/.git ]; then
-            echo 'Dépôt déjà cloné, mise à jour (git pull)...'
-            git -C \$HOME/gros_nas_iac pull
+        if [ -d "$HOME/gros_nas_iac/.git" ]; then
+            echo "Dépôt déjà cloné, mise à jour (git pull)..."
+            git -C "$HOME/gros_nas_iac" pull
         else
-            git clone git@github.com:Nefus63b/gros_nas_iac.git \$HOME/gros_nas_iac
+            git clone git@github.com:Nefus63b/gros_nas_iac.git "$HOME/gros_nas_iac"
         fi
 
-        terraform -chdir=\$HOME/gros_nas_iac/terraform/envs/prd init
-        terraform -chdir=\$HOME/gros_nas_iac/terraform/envs/dev init
+        terraform -chdir="$HOME/gros_nas_iac/terraform/envs/prd" init
+        terraform -chdir="$HOME/gros_nas_iac/terraform/envs/dev" init
         
         if ! gpg --list-keys 'terraform-grosnas' >/dev/null 2>&1; then
             gpg --batch --passphrase '' --quick-generate-key 'terraform-grosnas' default default never
         fi
-        if [ ! -d \$HOME/.password-store ]; then
+        if [ ! -d "$HOME/.password-store" ]; then
             pass init 'terraform-grosnas'
         fi
         
-        printf '%s\n' '${TF_PASSWORD}' > \$HOME/.vaultpass
-        chmod 600 \$HOME/.vaultpass
-    "
+        printf '%s\n' "$TF_PASSWORD" > "$HOME/.vaultpass"
+        chmod 600 "$HOME/.vaultpass"
+EOSU
 EOF
+
 
 # 1. Création du rôle TerraformRole avec tous les privilèges requis
 # Note : L'API Proxmox n'accepte pas les wildcards (VM.*), il faut lister les droits VM explicitement
