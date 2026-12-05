@@ -260,7 +260,7 @@ EOF
 
 # 1. Création du rôle TerraformRole avec tous les privilèges requis
 # Note : L'API Proxmox n'accepte pas les wildcards (VM.*), il faut lister les droits VM explicitement
-VM_PRIVS="VM.Allocate,VM.Audit,VM.Backup,VM.Clone,VM.Config.CDROM,VM.Config.Cloudinit,VM.Config.CPU,VM.Config.Disk,VM.Config.HWType,VM.Config.Memory,VM.Config.Network,VM.Config.Options,VM.Console,VM.Migrate,VM.Monitor,VM.PowerMgmt,VM.Snapshot,VM.Snapshot.Rollback"
+VM_PRIVS="VM.Allocate,VM.Audit,VM.Backup,VM.Clone,VM.Config.CDROM,VM.Config.Cloudinit,VM.Config.CPU,VM.Config.Disk,VM.Config.HWType,VM.Config.Memory,VM.Config.Network,VM.Config.Options,VM.Console,VM.GuestAgent.Audit,VM.GuestAgent.Unrestricted,VM.Migrate,VM.PowerMgmt,VM.Snapshot,VM.Snapshot.Rollback"
 OTHER_PRIVS="Datastore.Allocate,Datastore.Audit,Datastore.AllocateSpace,Datastore.AllocateTemplate,Pool.Allocate,Pool.Audit,SDN.Use,Mapping.Use,Sys.Audit,Sys.Modify,Sys.Console"
 
 if pveum role list | grep -qw "$TF_ROLE"; then
