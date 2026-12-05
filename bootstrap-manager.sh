@@ -318,8 +318,8 @@ create_pci_mapping "intel-igpu" "0000:00:02.0"
 create_pci_mapping "SATA" "0000:00:17.0"
 
 # 6. Attribution des permissions sur les mappings pour l'utilisateur Terraform
-pveum aclmod /mapping/intel-igpu -user "$TF_USER" -role PVEPCIUser -propagate 1
-pveum aclmod /mapping/SATA -user "$TF_USER" -role PVEPCIUser -propagate 1
+pveum aclmod /mapping/pci/intel-igpu -user "$TF_USER" -role "$TF_ROLE" -propagate 1
+pveum aclmod /mapping/pci/SATA -user "$TF_USER" -role "$TF_ROLE" -propagate 1
 
 echo "=== Configuration terminée avec succès ==="
 
