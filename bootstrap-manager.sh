@@ -292,10 +292,10 @@ else
     pveum user token add "$TF_USER" "$TF_TOKEN_ID" --privsep 0
 fi
 
-# Fonction utilitaire pour créer proprement un Resource Mapping PCI en récupérant les IDs système
 create_pci_mapping() {
     local MAP_ID="$1"
     local PCI_ADDR="$2"
+    local USE_MDEV="${3:-0}" # 1 pour activer mdev (GVT-g), 0 par défaut
     
     # Vérifie si le mapping existe déjà dans Proxmox
     if pvesh get "/cluster/mapping/pci/${MAP_ID}" >/dev/null 2>&1; then
@@ -303,19 +303,23 @@ create_pci_mapping() {
         return 0
     fi
 
-    # Extraction automatique de vendor:device et du groupe IOMMU
+    # Extraction automatique des IDs et du groupe IOMMU
     local VEN_DEV=$(lspci -n -s "$PCI_ADDR" | awk '{print $3}')
+    local SUB_VEN=$(cat /sys/bus/pci/devices/"$PCI_ADDR"/subsystem_vendor | sed 's/0x//')
+    local SUB_DEV=$(cat /sys/bus/pci/devices/"$PCI_ADDR"/subsystem_device | sed 's/0x//')
+    local SUB_ID="${SUB_VEN}:${SUB_DEV}"
     local IOMMU_GRP=$(basename "$(readlink -f /sys/bus/pci/devices/"$PCI_ADDR"/iommu_group)")
 
     pvesh create /cluster/mapping/pci \
         --id "$MAP_ID" \
-        --map "node=${NODE_NAME},path=${PCI_ADDR},id=${VEN_DEV},iommugroup=${IOMMU_GRP}"
+        --mdev "$USE_MDEV" \
+        --map "node=${NODE_NAME},path=${PCI_ADDR},id=${VEN_DEV},subsystem-id=${SUB_ID},iommugroup=${IOMMU_GRP}"
 }
 
 # 5. Création des Resource Mappings PCI
-echo "Création des mappings pour le gpu et le sata..."
-create_pci_mapping "intel-igpu" "0000:00:02.0"
-create_pci_mapping "SATA" "0000:00:17.0"
+echo "Création des mappings pour le gpu (avec mdev) et le sata..."
+create_pci_mapping "intel-igpu" "0000:00:02.0" 1
+create_pci_mapping "SATA" "0000:00:17.0" 0
 
 # 6. Attribution des permissions sur les mappings pour l'utilisateur Terraform
 pveum aclmod /mapping/pci/intel-igpu -user "$TF_USER" -role "$TF_ROLE" -propagate 1
